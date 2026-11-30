@@ -106,6 +106,7 @@ export default function TimelineView({
   const [bugFilterActive, setBugFilterActive] = useState(false);
   const [atrasoFilterActive, setAtrasoFilterActive] = useState(false);
   const [addedLateFilterActive, setAddedLateFilterActive] = useState(false);
+  const [earlyDeliveryFilterActive, setEarlyDeliveryFilterActive] = useState(false);
   const [myTasksFilterActive, setMyTasksFilterActive] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -121,6 +122,7 @@ export default function TimelineView({
         bugOnly: bugFilterActive,
         atrasoOnly: atrasoFilterActive,
         addedLateOnly: addedLateFilterActive,
+        earlyDeliveryOnly: earlyDeliveryFilterActive,
         myTasksOnly: myTasksFilterActive,
         currentUserDisplayName,
       }),
@@ -141,6 +143,7 @@ export default function TimelineView({
     bugFilterActive,
     atrasoFilterActive,
     addedLateFilterActive,
+    earlyDeliveryFilterActive,
     myTasksFilterActive,
     currentUserDisplayName,
     searchQuery,
@@ -496,6 +499,8 @@ export default function TimelineView({
             onAtrasoFilterClick={() => setAtrasoFilterActive((v) => !v)}
             addedLateFilterActive={addedLateFilterActive}
             onAddedLateFilterClick={() => setAddedLateFilterActive((v) => !v)}
+            earlyDeliveryFilterActive={earlyDeliveryFilterActive}
+            onEarlyDeliveryFilterClick={() => setEarlyDeliveryFilterActive((v) => !v)}
           />
           <MyTasksFilterButton
             active={myTasksFilterActive}
@@ -1907,6 +1912,8 @@ function Legend({
   onAtrasoFilterClick,
   addedLateFilterActive,
   onAddedLateFilterClick,
+  earlyDeliveryFilterActive,
+  onEarlyDeliveryFilterClick,
 }: {
   phaseFilter: 'impl' | 'test' | null;
   onPhaseFilterClick: (phase: 'impl' | 'test') => void;
@@ -1916,6 +1923,8 @@ function Legend({
   onAtrasoFilterClick: () => void;
   addedLateFilterActive: boolean;
   onAddedLateFilterClick: () => void;
+  earlyDeliveryFilterActive: boolean;
+  onEarlyDeliveryFilterClick: () => void;
 }) {
   const items: { color: string; label: string; active: boolean; onClick?: () => void }[] = [
     { color: 'var(--series-impl)', label: 'Implementação', active: phaseFilter === 'impl', onClick: () => onPhaseFilterClick('impl') },
@@ -1924,6 +1933,7 @@ function Legend({
     { color: 'var(--status-critical)', label: 'Atraso', active: atrasoFilterActive, onClick: onAtrasoFilterClick },
     { color: 'var(--series-bug)', label: 'Bug', active: bugFilterActive, onClick: onBugFilterClick },
     { color: 'var(--status-warning)', label: 'Adicionada', active: addedLateFilterActive, onClick: onAddedLateFilterClick },
+    { color: 'var(--status-good)', label: 'Entrega antecipada', active: earlyDeliveryFilterActive, onClick: onEarlyDeliveryFilterClick },
   ];
   return (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.5, marginBottom: 14 }}>
@@ -2740,6 +2750,7 @@ export function matchesLegendFilter(
     bugOnly: boolean;
     atrasoOnly: boolean;
     addedLateOnly?: boolean;
+    earlyDeliveryOnly?: boolean;
     myTasksOnly?: boolean;
     currentUserDisplayName?: string | null;
   },
@@ -2747,6 +2758,7 @@ export function matchesLegendFilter(
   if (filters.bugOnly && activity.bugs.length === 0) return false;
   if (filters.atrasoOnly && !activity.isOverdue) return false;
   if (filters.addedLateOnly && !activity.addedAfterSprintStart) return false;
+  if (filters.earlyDeliveryOnly && !activity.earlyDelivery) return false;
   if (filters.myTasksOnly) {
     const currentUser = filters.currentUserDisplayName?.trim().toLowerCase();
     if (!currentUser || activity.developer.trim().toLowerCase() !== currentUser) return false;

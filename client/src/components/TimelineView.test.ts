@@ -882,6 +882,28 @@ describe('matchesLegendFilter', () => {
     expect(matchesLegendFilter(both, filters)).toBe(true);
   });
 
+  test('earlyDeliveryOnly hides activities not flagged as earlyDelivery', () => {
+    expect(
+      matchesLegendFilter(activity({ earlyDelivery: false }), { bugOnly: false, atrasoOnly: false, earlyDeliveryOnly: true }),
+    ).toBe(false);
+  });
+
+  test('earlyDeliveryOnly keeps activities flagged as earlyDelivery', () => {
+    expect(
+      matchesLegendFilter(activity({ earlyDelivery: true }), { bugOnly: false, atrasoOnly: false, earlyDeliveryOnly: true }),
+    ).toBe(true);
+  });
+
+  test('earlyDeliveryOnly combines with the other filters as AND', () => {
+    const earlyNotOverdue = activity({ earlyDelivery: true, isOverdue: false });
+    const overdueNotEarly = activity({ earlyDelivery: false, isOverdue: true });
+    const both = activity({ earlyDelivery: true, isOverdue: true });
+    const filters = { bugOnly: false, atrasoOnly: true, earlyDeliveryOnly: true };
+    expect(matchesLegendFilter(earlyNotOverdue, filters)).toBe(false);
+    expect(matchesLegendFilter(overdueNotEarly, filters)).toBe(false);
+    expect(matchesLegendFilter(both, filters)).toBe(true);
+  });
+
   test('myTasksOnly hides activities whose developer is not the given user', () => {
     expect(
       matchesLegendFilter(activity({ developer: 'Fulano' }), {
