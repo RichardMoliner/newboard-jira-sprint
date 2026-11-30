@@ -88,13 +88,19 @@ describe('computeDueNotifications', () => {
   test('tarefa nunca avisada, 5 dias restantes exatos, dispara só o marco 5', () => {
     const act = activity({ legalDeadline: '2026-10-27' });
     const result = computeDueNotifications([act], '2026-10-22', {});
-    expect(result).toEqual([{ activity: act, milestone: 5, daysRemaining: 5 }]);
+    expect(result).toEqual([{ activity: act, milestone: 5, daysRemaining: 5, skippedMilestones: [] }]);
   });
 
-  test('checagem pulou dias: 7 restantes na última vez, hoje 2 restantes, dispara 5 e 3 juntos (nenhum avisado ainda)', () => {
+  test('checagem pulou dias: marcos 5 e 3 ficam pendentes juntos — envia só o mais atual (3) e registra o outro (5) como avisado sem enviar', () => {
     const act = activity({ legalDeadline: '2026-10-24' }); // hoje + 2
     const result = computeDueNotifications([act], '2026-10-22', {});
-    expect(result.map((r) => r.milestone)).toEqual([5, 3]);
+    expect(result).toEqual([{ activity: act, milestone: 3, daysRemaining: 2, skippedMilestones: [5] }]);
+  });
+
+  test('checagem pulou o fim de semana inteiro: marcos 5, 3, 1 e 0 pendentes juntos — envia só o 0 e pula os demais', () => {
+    const act = activity({ legalDeadline: '2026-10-22' }); // hoje mesmo
+    const result = computeDueNotifications([act], '2026-10-22', {});
+    expect(result).toEqual([{ activity: act, milestone: 0, daysRemaining: 0, skippedMilestones: [5, 3, 1] }]);
   });
 
   test('marco já avisado para o legalDeadline atual não repete', () => {

@@ -54,7 +54,9 @@ export async function runEarlyDeliveryCheck(configPath: string, notifiedStatePat
 
     const result = await sendGoogleChatMessage(webhookUrl, formatEarlyDeliveryMessage(notification));
     if (result.ok) {
-      state = recordNotified(state, activity.key, activity.legalDeadline!, notification.milestone);
+      for (const milestone of [notification.milestone, ...notification.skippedMilestones]) {
+        state = recordNotified(state, activity.key, activity.legalDeadline!, milestone);
+      }
       await writeNotifiedState(notifiedStatePath, state);
     } else {
       console.error(`Falha ao enviar notificação de ${activity.key} (marco ${notification.milestone}) para o grupo ${group}:`, result.error);

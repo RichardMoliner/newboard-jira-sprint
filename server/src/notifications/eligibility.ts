@@ -9,8 +9,12 @@ export type NotifiedState = Record<string, NotifiedEntry>;
 
 export interface DueNotification {
   activity: Activity;
-  milestone: number; // 5 | 3 | 1 | 0
+  milestone: number; // 5 | 3 | 1 | 0 — o marco mais atual pendente, o único efetivamente enviado
   daysRemaining: number;
+  /** Marcos mais antigos que também estavam pendentes na mesma checagem (ex.: checagem pulou o
+   * fim de semana). Não geram envio — só o marco mais atual é enviado — mas devem ser registrados
+   * como avisados para não serem reenviados numa checagem futura. */
+  skippedMilestones: number[];
 }
 
 export const MILESTONES: number[] = [5, 3, 1, 0];
@@ -94,13 +98,15 @@ export function getNotifiedMilestones(
  *    - If daysRemaining < 0: only [0]
  *    - Otherwise: all MILESTONES where daysRemaining <= milestone
  * 3. Filter out milestones already notified for this deadline
- * 4. Sort pending milestones from largest to smallest (5 -> 3 -> 1 -> 0)
- * 5. Create a DueNotification for each pending milestone
+ * 4. If more than one milestone is pending at once (ex.: checagem ficou parada no fim de semana e
+ *    vários marcos venceram juntos), envia só o mais atual (o menor valor, mais próximo do prazo)
+ *    — os demais entram em `skippedMilestones` para serem registrados como avisados sem gerar
+ *    mensagem duplicada/desatualizada.
  *
  * @param activities Array of activities to check
  * @param today Current date in YYYY-MM-DD format
  * @param state Current notification state
- * @returns Array of DueNotification objects, ordered by milestone (descending)
+ * @returns Array of DueNotification objects, one per activity with a pending milestone
  */
 export function computeDueNotifications(
   activities: Activity[],
@@ -133,17 +139,23 @@ export function computeDueNotifications(
     // Find pending milestones (reached but not yet notified)
     const pendingMilestones = reachedMilestones.filter((m) => !notifiedMilestones.includes(m));
 
+    if (pendingMilestones.length === 0) {
+      continue;
+    }
+
     // Sort pending milestones from largest to smallest
     pendingMilestones.sort((a, b) => b - a);
 
-    // Create a DueNotification for each pending milestone
-    for (const milestone of pendingMilestones) {
-      notifications.push({
-        activity,
-        milestone,
-        daysRemaining,
-      });
-    }
+    // Envia só o mais atual (o menor, mais próximo do prazo); os demais ficam em skippedMilestones
+    const milestone = pendingMilestones[pendingMilestones.length - 1];
+    const skippedMilestones = pendingMilestones.slice(0, -1);
+
+    notifications.push({
+      activity,
+      milestone,
+      daysRemaining,
+      skippedMilestones,
+    });
   }
 
   return notifications;

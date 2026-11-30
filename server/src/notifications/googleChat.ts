@@ -20,8 +20,6 @@ export function formatEarlyDeliveryMessage(notification: DueNotification): strin
     header = 'Liberação antecipada — prazo já passou';
   }
 
-  // Dois marcos podem disparar na mesma checagem (ex.: checagem pulada e marcos 5 e 3 ficam pendentes
-  // juntos) — anexa o marco pra que as mensagens não fiquem idênticas no Google Chat.
   header += ` (aviso de ${milestone} dias)`;
 
   const lines = [header, activity.title, activity.url, `Status: ${activity.status}`, `Dev: ${activity.developer}`];
