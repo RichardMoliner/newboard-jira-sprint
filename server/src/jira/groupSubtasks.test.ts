@@ -298,8 +298,10 @@ describe('groupSubtasks', () => {
     ]);
   });
 
-  test('passes through the bug reporter as requester', () => {
-    const { bugsByParent } = groupSubtasks([subtask({ key: 'EC-11983', type: 'Bug', reporter: 'Carlos Solicitante' })]);
+  test('passes through the bug reporter displayName as requester', () => {
+    const { bugsByParent } = groupSubtasks([
+      subtask({ key: 'EC-11983', type: 'Bug', reporter: { displayName: 'Carlos Solicitante' } }),
+    ]);
     expect(bugsByParent.get('EC-11420')?.[0].requester).toBe('Carlos Solicitante');
   });
 
