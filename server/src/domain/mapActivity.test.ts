@@ -41,6 +41,7 @@ function bug(overrides: Partial<BugSubtask> = {}): BugSubtask {
     artifact: null,
     labels: [],
     url: 'https://desenv.betha.com.br/browse/EC-11983',
+    requester: null,
     ...overrides,
   };
 }
@@ -1071,7 +1072,7 @@ describe('mapActivity', () => {
 
   test('passes bugs through untouched', () => {
     const bugs = [
-      { key: 'EC-11983', title: 'Bug X', developer: 'Fulano', status: 'Em correção', startDate: '2026-08-27', endDate: '2026-09-03', worklogEntries: [], artifact: null, labels: [], url: 'https://desenv.betha.com.br/browse/EC-11983' },
+      { key: 'EC-11983', title: 'Bug X', developer: 'Fulano', status: 'Em correção', startDate: '2026-08-27', endDate: '2026-09-03', worklogEntries: [], artifact: null, labels: [], url: 'https://desenv.betha.com.br/browse/EC-11983', requester: null },
     ];
     const activity = mapActivity({
       story: baseStory(),
@@ -1099,6 +1100,7 @@ describe('mapActivity', () => {
         artifact: null,
         labels: [],
         url: 'https://desenv.betha.com.br/browse/EC-11983',
+        requester: null,
       },
     ];
     const activity = mapActivity({
@@ -1128,6 +1130,7 @@ describe('mapActivity', () => {
         artifact: null,
         labels: [],
         url: 'https://desenv.betha.com.br/browse/EC-11983',
+        requester: null,
       },
     ];
     const activity = mapActivity({
@@ -1157,6 +1160,7 @@ describe('mapActivity', () => {
         artifact: null,
         labels: [],
         url: 'https://desenv.betha.com.br/browse/EC-11983',
+        requester: null,
       },
     ];
     const activity = mapActivity({

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Activity, SprintInfo, SprintSettings } from '../types.js';
 import {
   computeBugLabelSummaries,
+  computeBugRequesterSummaries,
   computeBugResolverSummaries,
   computeBurndown,
   computeHoursPerPfByDeveloper,
@@ -122,6 +123,7 @@ export default function IndicatorsView({
     () => computeBugResolverSummaries(indicatorActivities, developerRoles),
     [indicatorActivities, developerRoles],
   );
+  const bugRequesters = useMemo(() => computeBugRequesterSummaries(indicatorActivities), [indicatorActivities]);
   const hoursSummary = useMemo(
     () => computeHoursSummary(indicatorActivities, hoursPerPfBySprintId, assumedTestSharePercent),
     [indicatorActivities, hoursPerPfBySprintId, assumedTestSharePercent],
@@ -137,12 +139,11 @@ export default function IndicatorsView({
     [indicatorActivities, sprints, sprintFilter, today],
   );
 
-  const maxBugs = Math.max(1, ...people.map((p) => p.bugs));
   const maxBugsImplementacao = Math.max(
     1,
     ...people.map((p) => p.bugsImplementacaoAtendidosCount + p.bugsImplementacaoRejeitadosCount),
   );
-  const maxBugsRequisito = Math.max(1, ...people.map((p) => p.bugsRequisitoAtendidosCount + p.bugsRequisitoRejeitadosCount));
+  const maxBugsRequisito = Math.max(1, ...bugRequesters.map((p) => p.atendidos + p.rejeitados));
   const maxStoryPoints = Math.max(1, ...people.map((p) => p.storyPoints));
   const maxResolvedBugs = Math.max(1, ...bugResolvers.map((p) => p.resolvedBugs));
 
@@ -455,27 +456,7 @@ export default function IndicatorsView({
       </Section>
 
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24, alignItems: 'start' }}>
-        <Section title="Bugs por profissional">
-          <BugArtifactLegend people={people} />
-          <StackedBarList
-            items={people
-              .filter((p) => p.bugs > 0)
-              .sort((a, b) => b.bugs - a.bugs)
-              .map((p) => ({
-                label: p.person,
-                total: p.bugs,
-                segments: [
-                  { value: p.bugsRequisitoCount, color: 'var(--seq-blue-450)' },
-                  { value: p.bugsImplementacaoCount, color: 'var(--seq-orange-450)' },
-                  { value: p.bugsSemArtefatoCount, color: 'var(--text-muted)' },
-                ],
-              }))}
-            max={maxBugs}
-            avatarUrlByPerson={avatarUrlByPerson}
-          />
-        </Section>
-
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
         <Section title="Story points em execução por profissional">
           <BarList
             items={people.map((p) => ({ label: p.person, value: p.storyPoints }))}
@@ -519,23 +500,23 @@ export default function IndicatorsView({
           />
         </Section>
 
-        <Section title="Bugs por profissional - Requisitos" subtitle="Só bugs encerrados (Atendida ou Não atendida); em andamento não entram.">
+        <Section
+          title="Bugs por profissional - Requisitos"
+          subtitle="Atribuído ao solicitante (reporter) do bug no Jira, não ao dev — quem gerou o bug de requisito foi quem pediu a entrega. Só bugs encerrados (Atendida ou Não atendida); em andamento não entram."
+        >
           <BugStatusLegend
-            totalAtendidos={people.reduce((acc, p) => acc + p.bugsRequisitoAtendidosCount, 0)}
-            totalRejeitados={people.reduce((acc, p) => acc + p.bugsRequisitoRejeitadosCount, 0)}
+            totalAtendidos={bugRequesters.reduce((acc, p) => acc + p.atendidos, 0)}
+            totalRejeitados={bugRequesters.reduce((acc, p) => acc + p.rejeitados, 0)}
           />
           <StackedBarList
-            items={people
-              .filter((p) => p.bugsRequisitoAtendidosCount + p.bugsRequisitoRejeitadosCount > 0)
-              .sort((a, b) => b.bugsRequisitoAtendidosCount + b.bugsRequisitoRejeitadosCount - (a.bugsRequisitoAtendidosCount + a.bugsRequisitoRejeitadosCount))
-              .map((p) => ({
-                label: p.person,
-                total: p.bugsRequisitoAtendidosCount + p.bugsRequisitoRejeitadosCount,
-                segments: [
-                  { value: p.bugsRequisitoAtendidosCount, color: 'var(--status-good)' },
-                  { value: p.bugsRequisitoRejeitadosCount, color: 'var(--status-critical)' },
-                ],
-              }))}
+            items={bugRequesters.map((p) => ({
+              label: p.person,
+              total: p.atendidos + p.rejeitados,
+              segments: [
+                { value: p.atendidos, color: 'var(--status-good)' },
+                { value: p.rejeitados, color: 'var(--status-critical)' },
+              ],
+            }))}
             max={maxBugsRequisito}
             avatarUrlByPerson={avatarUrlByPerson}
           />
@@ -733,41 +714,6 @@ function Table({ columns, rows }: { columns: string[]; rows: React.ReactNode[][]
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-/** Legenda das cores usadas em `StackedBarList` pra "Bugs por profissional" — já com o total de
- * cada artefato somado entre todas as pessoas, pra não precisar subir até os cards "Bugs de
- * requisito"/"Bugs de implementação" em "Visão geral" pra ver o mesmo número. "Sem artefato" só
- * aparece se alguém de fato tiver bug sem artefato preenchido, mesmo critério de
- * `groupBugsByArtifact` (Linha do tempo) de omitir grupos vazios. */
-function BugArtifactLegend({ people }: { people: PersonSummary[] }) {
-  const totalRequisito = people.reduce((acc, p) => acc + p.bugsRequisitoCount, 0);
-  const totalImplementacao = people.reduce((acc, p) => acc + p.bugsImplementacaoCount, 0);
-  const totalSemArtefato = people.reduce((acc, p) => acc + p.bugsSemArtefatoCount, 0);
-  const entries: { label: string; color: string; total: number }[] = [
-    { label: 'Requisito', color: 'var(--seq-blue-450)', total: totalRequisito },
-    { label: 'Implementação', color: 'var(--seq-orange-450)', total: totalImplementacao },
-    ...(totalSemArtefato > 0 ? [{ label: 'Sem artefato', color: 'var(--text-muted)', total: totalSemArtefato }] : []),
-  ];
-  return (
-    <div style={{ display: 'flex', gap: 14, marginBottom: 10, fontSize: 11 }}>
-      {entries.map((entry) => (
-        <span key={entry.label} style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)' }}>
-          <span style={{ width: 8, height: 8, borderRadius: 2, background: entry.color, flexShrink: 0 }} />
-          {entry.label}
-          <strong className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
-            {entry.total}
-          </strong>
-        </span>
-      ))}
-      <span style={{ color: 'var(--text-muted)' }}>
-        · Total:{' '}
-        <strong className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
-          {totalRequisito + totalImplementacao + totalSemArtefato}
-        </strong>
-      </span>
     </div>
   );
 }

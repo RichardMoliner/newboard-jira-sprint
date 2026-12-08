@@ -293,8 +293,14 @@ describe('groupSubtasks', () => {
         artifact: null,
         labels: [],
         url: '/browse/EC-11983',
+        requester: null,
       },
     ]);
+  });
+
+  test('passes through the bug reporter as requester', () => {
+    const { bugsByParent } = groupSubtasks([subtask({ key: 'EC-11983', type: 'Bug', reporter: 'Carlos Solicitante' })]);
+    expect(bugsByParent.get('EC-11420')?.[0].requester).toBe('Carlos Solicitante');
   });
 
   test('builds the bug url from the given baseUrl', () => {

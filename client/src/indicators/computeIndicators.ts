@@ -190,21 +190,12 @@ export interface PersonSummary {
   person: string;
   activities: number;
   storyPoints: number;
-  bugs: number;
-  /** Bugs cujo "Artefato do bug" (Jira) é Requisito — gerados no requisito/produto. */
-  bugsRequisitoCount: number;
   /** Bugs cujo "Artefato do bug" (Jira) é Solução — gerados na implementação/dev. */
   bugsImplementacaoCount: number;
-  /** Bugs sem artefato preenchido ou com valor não reconhecido. */
-  bugsSemArtefatoCount: number;
   /** Bugs de implementação com status "Atendida". */
   bugsImplementacaoAtendidosCount: number;
   /** Bugs de implementação com status "Não atendida" (rejeitados). */
   bugsImplementacaoRejeitadosCount: number;
-  /** Bugs de requisito com status "Atendida". */
-  bugsRequisitoAtendidosCount: number;
-  /** Bugs de requisito com status "Não atendida" (rejeitados). */
-  bugsRequisitoRejeitadosCount: number;
   done: number;
   atRisk: number;
   inProgress: number;
@@ -234,14 +225,9 @@ export function computePersonSummaries(activities: Activity[]): PersonSummary[] 
       person: activity.developer,
       activities: 0,
       storyPoints: 0,
-      bugs: 0,
-      bugsRequisitoCount: 0,
       bugsImplementacaoCount: 0,
-      bugsSemArtefatoCount: 0,
       bugsImplementacaoAtendidosCount: 0,
       bugsImplementacaoRejeitadosCount: 0,
-      bugsRequisitoAtendidosCount: 0,
-      bugsRequisitoRejeitadosCount: 0,
       done: 0,
       atRisk: 0,
       inProgress: 0,
@@ -250,14 +236,9 @@ export function computePersonSummaries(activities: Activity[]): PersonSummary[] 
 
     current.activities += 1;
     current.storyPoints += activity.storyPoints ?? 0;
-    current.bugs += activity.bugs.length;
-    current.bugsRequisitoCount += activity.bugs.filter((b) => b.artifact === 'requisito').length;
     current.bugsImplementacaoCount += activity.bugs.filter((b) => b.artifact === 'implementacao').length;
-    current.bugsSemArtefatoCount += activity.bugs.filter((b) => b.artifact === null).length;
     current.bugsImplementacaoAtendidosCount += activity.bugs.filter((b) => b.artifact === 'implementacao' && isAttendedBug(b.status)).length;
     current.bugsImplementacaoRejeitadosCount += activity.bugs.filter((b) => b.artifact === 'implementacao' && isRejectedBug(b.status)).length;
-    current.bugsRequisitoAtendidosCount += activity.bugs.filter((b) => b.artifact === 'requisito' && isAttendedBug(b.status)).length;
-    current.bugsRequisitoRejeitadosCount += activity.bugs.filter((b) => b.artifact === 'requisito' && isRejectedBug(b.status)).length;
     if (isCompleted(activity)) current.done += 1;
     if (activity.isOverdue) current.atRisk += 1;
     if (!isCompleted(activity) && !activity.isOverdue) current.inProgress += 1;
@@ -267,6 +248,40 @@ export function computePersonSummaries(activities: Activity[]): PersonSummary[] 
   }
 
   return [...byPerson.values()].sort((a, b) => b.storyPoints - a.storyPoints);
+}
+
+export interface BugRequesterSummary {
+  person: string;
+  atendidos: number;
+  rejeitados: number;
+}
+
+/**
+ * Bugs de Requisito (artifact === 'requisito'), agrupados pelo solicitante (reporter do bug no
+ * Jira) — e não pelo dev da atividade, já que quem "causou" um bug de requisito foi quem pediu a
+ * entrega, não quem implementou. Bugs sem solicitante preenchido ficam de fora (não dá pra atribuir
+ * a ninguém). Só conta bugs encerrados (Atendida/Não atendida); em andamento não entra, mesmo
+ * critério do gráfico de Implementação.
+ */
+export function computeBugRequesterSummaries(activities: Activity[]): BugRequesterSummary[] {
+  const byPerson = new Map<string, { atendidos: number; rejeitados: number }>();
+
+  for (const activity of activities) {
+    for (const bug of activity.bugs) {
+      if (bug.artifact !== 'requisito' || !bug.requester) continue;
+      const attended = isAttendedBug(bug.status);
+      const rejected = isRejectedBug(bug.status);
+      if (!attended && !rejected) continue;
+      const current = byPerson.get(bug.requester) ?? { atendidos: 0, rejeitados: 0 };
+      if (attended) current.atendidos += 1;
+      else current.rejeitados += 1;
+      byPerson.set(bug.requester, current);
+    }
+  }
+
+  return [...byPerson.entries()]
+    .map(([person, { atendidos, rejeitados }]) => ({ person, atendidos, rejeitados }))
+    .sort((a, b) => b.atendidos + b.rejeitados - (a.atendidos + a.rejeitados));
 }
 
 export interface SprintSummary {
