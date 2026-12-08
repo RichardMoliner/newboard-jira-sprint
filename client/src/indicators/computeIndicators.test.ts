@@ -415,6 +415,10 @@ describe('computePersonSummaries', () => {
       bugsRequisitoCount: 0,
       bugsImplementacaoCount: 0,
       bugsSemArtefatoCount: 1,
+      bugsImplementacaoAtendidosCount: 0,
+      bugsImplementacaoRejeitadosCount: 0,
+      bugsRequisitoAtendidosCount: 0,
+      bugsRequisitoRejeitadosCount: 0,
       done: 1,
       atRisk: 1,
       inProgress: 0,
@@ -428,6 +432,10 @@ describe('computePersonSummaries', () => {
       bugsRequisitoCount: 0,
       bugsImplementacaoCount: 0,
       bugsSemArtefatoCount: 0,
+      bugsImplementacaoAtendidosCount: 0,
+      bugsImplementacaoRejeitadosCount: 0,
+      bugsRequisitoAtendidosCount: 0,
+      bugsRequisitoRejeitadosCount: 0,
       done: 0,
       atRisk: 0,
       inProgress: 1,
@@ -449,6 +457,30 @@ describe('computePersonSummaries', () => {
       bugsRequisitoCount: 2,
       bugsImplementacaoCount: 1,
       bugsSemArtefatoCount: 1,
+    });
+  });
+
+  test('breaks down bugs per developer by status (atendida/não atendida), split by artifact', () => {
+    const activities = [
+      activity({
+        key: 'A',
+        developer: 'Dani',
+        bugs: [
+          bug('implementacao', { status: 'Atendida' }),
+          bug('implementacao', { status: 'Não atendida' }),
+          bug('implementacao', { status: 'Em correção' }),
+          bug('requisito', { status: 'Atendida' }),
+          bug('requisito', { status: 'Atendida' }),
+          bug('requisito', { status: 'Não atendida' }),
+        ],
+      }),
+    ];
+    const dani = computePersonSummaries(activities).find((s) => s.person === 'Dani');
+    expect(dani).toMatchObject({
+      bugsImplementacaoAtendidosCount: 1,
+      bugsImplementacaoRejeitadosCount: 1,
+      bugsRequisitoAtendidosCount: 2,
+      bugsRequisitoRejeitadosCount: 1,
     });
   });
 

@@ -197,10 +197,33 @@ export interface PersonSummary {
   bugsImplementacaoCount: number;
   /** Bugs sem artefato preenchido ou com valor não reconhecido. */
   bugsSemArtefatoCount: number;
+  /** Bugs de implementação com status "Atendida". */
+  bugsImplementacaoAtendidosCount: number;
+  /** Bugs de implementação com status "Não atendida" (rejeitados). */
+  bugsImplementacaoRejeitadosCount: number;
+  /** Bugs de requisito com status "Atendida". */
+  bugsRequisitoAtendidosCount: number;
+  /** Bugs de requisito com status "Não atendida" (rejeitados). */
+  bugsRequisitoRejeitadosCount: number;
   done: number;
   atRisk: number;
   inProgress: number;
   noEstimate: number;
+}
+
+function normalizeBugStatus(status: string): string {
+  return status
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+}
+
+function isAttendedBug(status: string): boolean {
+  return normalizeBugStatus(status) === 'atendida';
+}
+
+function isRejectedBug(status: string): boolean {
+  return normalizeBugStatus(status) === 'nao atendida';
 }
 
 export function computePersonSummaries(activities: Activity[]): PersonSummary[] {
@@ -215,6 +238,10 @@ export function computePersonSummaries(activities: Activity[]): PersonSummary[] 
       bugsRequisitoCount: 0,
       bugsImplementacaoCount: 0,
       bugsSemArtefatoCount: 0,
+      bugsImplementacaoAtendidosCount: 0,
+      bugsImplementacaoRejeitadosCount: 0,
+      bugsRequisitoAtendidosCount: 0,
+      bugsRequisitoRejeitadosCount: 0,
       done: 0,
       atRisk: 0,
       inProgress: 0,
@@ -227,6 +254,10 @@ export function computePersonSummaries(activities: Activity[]): PersonSummary[] 
     current.bugsRequisitoCount += activity.bugs.filter((b) => b.artifact === 'requisito').length;
     current.bugsImplementacaoCount += activity.bugs.filter((b) => b.artifact === 'implementacao').length;
     current.bugsSemArtefatoCount += activity.bugs.filter((b) => b.artifact === null).length;
+    current.bugsImplementacaoAtendidosCount += activity.bugs.filter((b) => b.artifact === 'implementacao' && isAttendedBug(b.status)).length;
+    current.bugsImplementacaoRejeitadosCount += activity.bugs.filter((b) => b.artifact === 'implementacao' && isRejectedBug(b.status)).length;
+    current.bugsRequisitoAtendidosCount += activity.bugs.filter((b) => b.artifact === 'requisito' && isAttendedBug(b.status)).length;
+    current.bugsRequisitoRejeitadosCount += activity.bugs.filter((b) => b.artifact === 'requisito' && isRejectedBug(b.status)).length;
     if (isCompleted(activity)) current.done += 1;
     if (activity.isOverdue) current.atRisk += 1;
     if (!isCompleted(activity) && !activity.isOverdue) current.inProgress += 1;

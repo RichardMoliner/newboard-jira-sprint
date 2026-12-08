@@ -138,6 +138,11 @@ export default function IndicatorsView({
   );
 
   const maxBugs = Math.max(1, ...people.map((p) => p.bugs));
+  const maxBugsImplementacao = Math.max(
+    1,
+    ...people.map((p) => p.bugsImplementacaoAtendidosCount + p.bugsImplementacaoRejeitadosCount),
+  );
+  const maxBugsRequisito = Math.max(1, ...people.map((p) => p.bugsRequisitoAtendidosCount + p.bugsRequisitoRejeitadosCount));
   const maxStoryPoints = Math.max(1, ...people.map((p) => p.storyPoints));
   const maxResolvedBugs = Math.max(1, ...bugResolvers.map((p) => p.resolvedBugs));
 
@@ -491,6 +496,52 @@ export default function IndicatorsView({
         </Section>
       </div>
 
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
+        <Section title="Bugs por profissional - Implementação" subtitle="Só bugs encerrados (Atendida ou Não atendida); em andamento não entram.">
+          <BugStatusLegend
+            totalAtendidos={people.reduce((acc, p) => acc + p.bugsImplementacaoAtendidosCount, 0)}
+            totalRejeitados={people.reduce((acc, p) => acc + p.bugsImplementacaoRejeitadosCount, 0)}
+          />
+          <StackedBarList
+            items={people
+              .filter((p) => p.bugsImplementacaoAtendidosCount + p.bugsImplementacaoRejeitadosCount > 0)
+              .sort((a, b) => b.bugsImplementacaoAtendidosCount + b.bugsImplementacaoRejeitadosCount - (a.bugsImplementacaoAtendidosCount + a.bugsImplementacaoRejeitadosCount))
+              .map((p) => ({
+                label: p.person,
+                total: p.bugsImplementacaoAtendidosCount + p.bugsImplementacaoRejeitadosCount,
+                segments: [
+                  { value: p.bugsImplementacaoAtendidosCount, color: 'var(--status-good)' },
+                  { value: p.bugsImplementacaoRejeitadosCount, color: 'var(--status-critical)' },
+                ],
+              }))}
+            max={maxBugsImplementacao}
+            avatarUrlByPerson={avatarUrlByPerson}
+          />
+        </Section>
+
+        <Section title="Bugs por profissional - Requisitos" subtitle="Só bugs encerrados (Atendida ou Não atendida); em andamento não entram.">
+          <BugStatusLegend
+            totalAtendidos={people.reduce((acc, p) => acc + p.bugsRequisitoAtendidosCount, 0)}
+            totalRejeitados={people.reduce((acc, p) => acc + p.bugsRequisitoRejeitadosCount, 0)}
+          />
+          <StackedBarList
+            items={people
+              .filter((p) => p.bugsRequisitoAtendidosCount + p.bugsRequisitoRejeitadosCount > 0)
+              .sort((a, b) => b.bugsRequisitoAtendidosCount + b.bugsRequisitoRejeitadosCount - (a.bugsRequisitoAtendidosCount + a.bugsRequisitoRejeitadosCount))
+              .map((p) => ({
+                label: p.person,
+                total: p.bugsRequisitoAtendidosCount + p.bugsRequisitoRejeitadosCount,
+                segments: [
+                  { value: p.bugsRequisitoAtendidosCount, color: 'var(--status-good)' },
+                  { value: p.bugsRequisitoRejeitadosCount, color: 'var(--status-critical)' },
+                ],
+              }))}
+            max={maxBugsRequisito}
+            avatarUrlByPerson={avatarUrlByPerson}
+          />
+        </Section>
+      </div>
+
       <Section
         title="Indicadores por profissional"
         subtitle={`Horas/PF considera TODAS as tarefas do dev (concluídas ou não), dividindo as horas de Implementação apontadas pelo PF de Implementação (Story Points × fração de Implementação, hoje ${(100 - assumedTestSharePercent).toFixed(0)}%).`}
@@ -715,6 +766,35 @@ function BugArtifactLegend({ people }: { people: PersonSummary[] }) {
         · Total:{' '}
         <strong className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
           {totalRequisito + totalImplementacao + totalSemArtefato}
+        </strong>
+      </span>
+    </div>
+  );
+}
+
+/** Legenda das cores usadas em `StackedBarList` pros gráficos "Bugs por profissional -
+ * Implementação/Requisitos": verde para atendidos, vermelho para rejeitados (status "Não
+ * atendida"), com o total de cada um somado entre todas as pessoas. */
+function BugStatusLegend({ totalAtendidos, totalRejeitados }: { totalAtendidos: number; totalRejeitados: number }) {
+  const entries = [
+    { label: 'Atendidos', color: 'var(--status-good)', total: totalAtendidos },
+    { label: 'Rejeitados', color: 'var(--status-critical)', total: totalRejeitados },
+  ];
+  return (
+    <div style={{ display: 'flex', gap: 14, marginBottom: 10, fontSize: 11 }}>
+      {entries.map((entry) => (
+        <span key={entry.label} style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)' }}>
+          <span style={{ width: 8, height: 8, borderRadius: 2, background: entry.color, flexShrink: 0 }} />
+          {entry.label}
+          <strong className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
+            {entry.total}
+          </strong>
+        </span>
+      ))}
+      <span style={{ color: 'var(--text-muted)' }}>
+        · Total:{' '}
+        <strong className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
+          {totalAtendidos + totalRejeitados}
         </strong>
       </span>
     </div>
