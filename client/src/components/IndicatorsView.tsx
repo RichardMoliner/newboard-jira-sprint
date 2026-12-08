@@ -510,7 +510,7 @@ export default function IndicatorsView({
                 hoursPerPf?.hoursPerPf != null ? hoursPerPf.hoursPerPf.toFixed(2) : '—',
                 p.activities,
                 p.storyPoints.toFixed(1),
-                p.bugs,
+                p.bugsImplementacaoCount,
                 p.done,
                 hoursPerPf ? hoursPerPf.pfImpl.toFixed(2) : '—',
                 hoursPerPf ? hoursPerPf.implHours.toFixed(1) : '—',
