@@ -9,7 +9,7 @@ export interface CachedSprintData {
   avatarUrlByPerson: Record<string, string | null>;
 }
 
-const CACHE_VERSION = 9;
+const CACHE_VERSION = 10;
 
 function cachePath(cacheDir: string, sprintId: string): string {
   return join(cacheDir, `${sprintId}.v${CACHE_VERSION}.json`);

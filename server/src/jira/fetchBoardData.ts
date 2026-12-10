@@ -99,7 +99,7 @@ async function fetchActivitiesForSprintScope(
     ),
     searchAllIssues<RawSubtask>(
       `vertical = ${quoteJql(vertical)} AND issuetype in (Bug, Implementação, Teste) AND ${sprintScopeJql}`,
-      ['parent', 'worklog', 'customfield_10232', 'labels', 'reporter'],
+      ['parent', 'worklog', 'customfield_10232', 'labels'],
       credentials,
     ),
   ]);

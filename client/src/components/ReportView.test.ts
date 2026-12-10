@@ -63,7 +63,6 @@ function bug(overrides: Partial<BugSubtask> = {}): BugSubtask {
     artifact: null,
     labels: [],
     url: 'https://jira.example.com/browse/EC-1983',
-    requester: null,
     ...overrides,
   };
 }

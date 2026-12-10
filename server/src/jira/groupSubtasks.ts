@@ -26,9 +26,6 @@ export interface RawSubtask {
   customfield_10232?: { value: string; id: string } | null;
   /** Rótulos (labels) da issue — só presente quando pedido como extraField na busca. */
   labels?: string[];
-  /** Solicitante (reporter) da issue — só presente quando pedido como extraField na busca. Vem como
-   * objeto de usuário do Jira (igual `worklog.author`), não como string já achatada. */
-  reporter?: { displayName: string } | null;
 }
 
 export interface GroupedSubtasks {
@@ -209,7 +206,6 @@ export function groupSubtasks(subtasks: RawSubtask[], baseUrl = ''): GroupedSubt
         artifact,
         labels: subtask.labels ?? [],
         url: `${baseUrl}/browse/${subtask.key}`,
-        requester: subtask.reporter?.displayName ?? null,
       };
       const list = bugsByParent.get(parentKey) ?? [];
       list.push(bug);

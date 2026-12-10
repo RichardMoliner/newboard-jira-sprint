@@ -21,9 +21,6 @@ export interface BugSubtask {
   labels: string[];
   /** Link direto para o bug no Jira. */
   url: string;
-  /** Solicitante (reporter) do bug no Jira — usado pra atribuir bugs de Requisito ao profissional
-   * que pediu, já que o assignee do bug é quem corrige (dev), não quem o reportou. */
-  requester: string | null;
 }
 
 export interface TimelineWindow {

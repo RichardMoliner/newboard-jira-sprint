@@ -257,25 +257,27 @@ export interface BugRequesterSummary {
 }
 
 /**
- * Bugs de Requisito (artifact === 'requisito'), agrupados pelo solicitante (reporter do bug no
- * Jira) — e não pelo dev da atividade, já que quem "causou" um bug de requisito foi quem pediu a
- * entrega, não quem implementou. Bugs sem solicitante preenchido ficam de fora (não dá pra atribuir
- * a ninguém). Só conta bugs encerrados (Atendida/Não atendida); em andamento não entra, mesmo
- * critério do gráfico de Implementação.
+ * Bugs de Requisito (artifact === 'requisito'), agrupados pelo PO (solicitante/reporter da story
+ * principal no Jira) — e não pelo dev da atividade nem pelo reporter do próprio bug, já que quem
+ * "causou" um bug de requisito foi quem pediu a entrega original, não quem implementou nem quem
+ * abriu o chamado de bug (podem ser pessoas diferentes). Bugs de stories sem PO preenchido ficam de
+ * fora (não dá pra atribuir a ninguém). Só conta bugs encerrados (Atendida/Não atendida); em
+ * andamento não entra, mesmo critério do gráfico de Implementação.
  */
 export function computeBugRequesterSummaries(activities: Activity[]): BugRequesterSummary[] {
   const byPerson = new Map<string, { atendidos: number; rejeitados: number }>();
 
   for (const activity of activities) {
+    if (!activity.requester) continue;
     for (const bug of activity.bugs) {
-      if (bug.artifact !== 'requisito' || !bug.requester) continue;
+      if (bug.artifact !== 'requisito') continue;
       const attended = isAttendedBug(bug.status);
       const rejected = isRejectedBug(bug.status);
       if (!attended && !rejected) continue;
-      const current = byPerson.get(bug.requester) ?? { atendidos: 0, rejeitados: 0 };
+      const current = byPerson.get(activity.requester) ?? { atendidos: 0, rejeitados: 0 };
       if (attended) current.atendidos += 1;
       else current.rejeitados += 1;
-      byPerson.set(bug.requester, current);
+      byPerson.set(activity.requester, current);
     }
   }
 
@@ -288,7 +290,14 @@ export interface SprintSummary {
   sprintName: string;
   activities: number;
   totalStoryPoints: number;
-  bugs: number;
+  /** Bugs cujo "Artefato do bug" (Jira) é Solução — gerados na implementação/dev. */
+  bugsImplementacaoCount: number;
+  /** Dentre os de implementação, os com status "Não atendida" (rejeitados). */
+  bugsImplementacaoRejeitadosCount: number;
+  /** Bugs cujo "Artefato do bug" (Jira) é Requisito — gerados no requisito/produto. */
+  bugsRequisitoCount: number;
+  /** Dentre os de requisito, os com status "Não atendida" (rejeitados). */
+  bugsRequisitoRejeitadosCount: number;
   done: number;
   atRisk: number;
   /** Mesmo cálculo de `RealizedProductivity`, restrito às atividades desta sprint. */
@@ -317,12 +326,16 @@ export function computeSprintSummaries(
   const summaries = [...bySprintName.entries()].map(([sprintName, sprintActivities]) => {
     const productivity = computeRealizedProductivity(sprintActivities, hoursPerPfBySprintId, assumedTestSharePercent);
     const hours = computeHoursSummary(sprintActivities, hoursPerPfBySprintId, assumedTestSharePercent);
+    const sprintBugs = sprintActivities.flatMap((a) => a.bugs);
 
     return {
       sprintName,
       activities: sprintActivities.length,
       totalStoryPoints: sum(sprintActivities.map((a) => a.storyPoints ?? 0)),
-      bugs: sum(sprintActivities.map((a) => a.bugs.length)),
+      bugsImplementacaoCount: sprintBugs.filter((b) => b.artifact === 'implementacao').length,
+      bugsImplementacaoRejeitadosCount: sprintBugs.filter((b) => b.artifact === 'implementacao' && isRejectedBug(b.status)).length,
+      bugsRequisitoCount: sprintBugs.filter((b) => b.artifact === 'requisito').length,
+      bugsRequisitoRejeitadosCount: sprintBugs.filter((b) => b.artifact === 'requisito' && isRejectedBug(b.status)).length,
       done: count(sprintActivities, isCompleted),
       atRisk: count(sprintActivities, (a) => a.isOverdue),
       hoursPerPf: productivity.hoursPerPf,
@@ -411,12 +424,24 @@ export interface TopBuggyActivity {
   sprintName: string;
   developer: string;
   bugCount: number;
+  /** Bugs cujo "Artefato do bug" (Jira) é Solução — gerados na implementação/dev. */
+  implementacaoCount: number;
+  /** Bugs cujo "Artefato do bug" (Jira) é Requisito — gerados no requisito/produto. */
+  requisitoCount: number;
 }
 
 export function topActivitiesByBugCount(activities: Activity[], limit: number): TopBuggyActivity[] {
   return activities
     .filter((a) => a.bugs.length > 0)
-    .map((a) => ({ key: a.key, title: a.title, sprintName: a.sprintName, developer: a.developer, bugCount: a.bugs.length }))
+    .map((a) => ({
+      key: a.key,
+      title: a.title,
+      sprintName: a.sprintName,
+      developer: a.developer,
+      bugCount: a.bugs.length,
+      implementacaoCount: a.bugs.filter((b) => b.artifact === 'implementacao').length,
+      requisitoCount: a.bugs.filter((b) => b.artifact === 'requisito').length,
+    }))
     .sort((a, b) => b.bugCount - a.bugCount)
     .slice(0, limit);
 }

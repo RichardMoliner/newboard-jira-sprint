@@ -502,7 +502,7 @@ export default function IndicatorsView({
 
         <Section
           title="Bugs por profissional - Requisitos"
-          subtitle="Atribuído ao solicitante (reporter) do bug no Jira, não ao dev — quem gerou o bug de requisito foi quem pediu a entrega. Só bugs encerrados (Atendida ou Não atendida); em andamento não entram."
+          subtitle="Atribuído ao PO (solicitante) da story principal, não ao dev nem a quem reportou o bug — quem gerou o bug de requisito foi quem pediu a entrega original. Só bugs encerrados (Atendida ou Não atendida); em andamento não entram."
         >
           <BugStatusLegend
             totalAtendidos={bugRequesters.reduce((acc, p) => acc + p.atendidos, 0)}
@@ -525,7 +525,7 @@ export default function IndicatorsView({
 
       <Section
         title="Indicadores por profissional"
-        subtitle={`Horas/PF considera TODAS as tarefas do dev (concluídas ou não), dividindo as horas de Implementação apontadas pelo PF de Implementação (Story Points × fração de Implementação, hoje ${(100 - assumedTestSharePercent).toFixed(0)}%).`}
+        subtitle={`Horas/PF considera TODAS as tarefas do dev (concluídas ou não), dividindo as horas de Implementação apontadas pelo PF de Implementação (Story Points × fração de Implementação, hoje ${(100 - assumedTestSharePercent).toFixed(0)}%). Bugs conta só os de implementação não rejeitados.`}
       >
         <Table
           columns={['Pessoa', 'Horas/PF', 'Ativ.', 'SP', 'Bugs', 'Concluídas', 'PF Impl.', 'Horas Impl.']}
@@ -542,7 +542,7 @@ export default function IndicatorsView({
                 hoursPerPf?.hoursPerPf != null ? hoursPerPf.hoursPerPf.toFixed(2) : '—',
                 p.activities,
                 p.storyPoints.toFixed(1),
-                p.bugsImplementacaoCount,
+                p.bugsImplementacaoCount - p.bugsImplementacaoRejeitadosCount,
                 p.done,
                 hoursPerPf ? hoursPerPf.pfImpl.toFixed(2) : '—',
                 hoursPerPf ? hoursPerPf.implHours.toFixed(1) : '—',
@@ -560,7 +560,8 @@ export default function IndicatorsView({
             'Sprint',
             'Atividades',
             'SP total',
-            'Bugs',
+            'Bugs Impl.',
+            'Bugs Requisito',
             'Concluídas',
             'Em risco',
             'Horas/PF',
@@ -574,7 +575,8 @@ export default function IndicatorsView({
             s.sprintName,
             s.activities,
             s.totalStoryPoints.toFixed(1),
-            s.bugs,
+            <BugCountWithRejected count={s.bugsImplementacaoCount} rejected={s.bugsImplementacaoRejeitadosCount} />,
+            <BugCountWithRejected count={s.bugsRequisitoCount} rejected={s.bugsRequisitoRejeitadosCount} />,
             s.done,
             <span style={s.atRisk > 0 ? { color: 'var(--status-critical)' } : undefined}>{s.atRisk}</span>,
             s.hoursPerPf != null ? s.hoursPerPf.toFixed(2) : '—',
@@ -592,17 +594,30 @@ export default function IndicatorsView({
           <Empty text="Nenhum bug registrado." />
         ) : (
           <Table
-            columns={['Atividade', 'Sprint', 'Responsável', 'Bugs']}
+            columns={['Atividade', 'Sprint', 'Responsável', 'Bugs de implementação', 'Bugs de requisito', 'Total']}
             rows={topBuggy.map((a) => [
               `${a.key} - ${a.title}`,
               a.sprintName,
               a.developer,
+              a.implementacaoCount,
+              a.requisitoCount,
               <span style={{ fontWeight: 700, color: 'var(--status-critical)' }}>{a.bugCount}</span>,
             ])}
           />
         )}
       </Section>
     </div>
+  );
+}
+
+/** Total de bugs de uma categoria (Implementação/Requisito), destacando em vermelho quantos desse
+ * total foram rejeitados ("Não atendida") — usado na tabela "Indicadores por sprint". */
+function BugCountWithRejected({ count, rejected }: { count: number; rejected: number }) {
+  return (
+    <span>
+      {count}
+      {rejected > 0 && <span style={{ color: 'var(--status-critical)' }}> ({rejected} rejeitado{rejected > 1 ? 's' : ''})</span>}
+    </span>
   );
 }
 

@@ -104,7 +104,7 @@ describe('computeKpis', () => {
 
   test('counts open bugs and computes the average bugs per activity', () => {
     const activities = [
-      activity({ key: 'A', bugs: [{ key: 'B1', title: 'x', developer: null, status: 's', startDate: '2026-09-01', endDate: '2026-09-02', worklogEntries: [], artifact: null, labels: [], url: '', requester: null }] }),
+      activity({ key: 'A', bugs: [{ key: 'B1', title: 'x', developer: null, status: 's', startDate: '2026-09-01', endDate: '2026-09-02', worklogEntries: [], artifact: null, labels: [], url: '' }] }),
       activity({ key: 'B', bugs: [] }),
     ];
 
@@ -489,21 +489,23 @@ describe('computeBugRequesterSummaries', () => {
       artifact: 'requisito' as const,
       labels: [],
       url: '',
-      requester: null,
       ...overrides,
     };
   }
 
-  test('groups requisito bugs by requester (reporter), not by the activity developer', () => {
+  test('groups requisito bugs by the PO (requester) of the main story, not the activity developer', () => {
     const activities = [
       activity({
         key: 'A',
         developer: 'Dev Qualquer',
-        bugs: [
-          reqBug({ requester: 'Talissa', status: 'Atendida' }),
-          reqBug({ requester: 'Talissa', status: 'Não atendida' }),
-          reqBug({ requester: 'Patrick', status: 'Atendida' }),
-        ],
+        requester: 'Talissa',
+        bugs: [reqBug({ status: 'Atendida' }), reqBug({ status: 'Não atendida' })],
+      }),
+      activity({
+        key: 'B',
+        developer: 'Dev Qualquer',
+        requester: 'Patrick',
+        bugs: [reqBug({ status: 'Atendida' })],
       }),
     ];
 
@@ -518,31 +520,27 @@ describe('computeBugRequesterSummaries', () => {
   test('ignores bugs that are not of artifact "requisito"', () => {
     const activities = [
       activity({
-        bugs: [reqBug({ artifact: 'implementacao', requester: 'Talissa', status: 'Atendida' })],
+        requester: 'Talissa',
+        bugs: [reqBug({ artifact: 'implementacao', status: 'Atendida' })],
       }),
     ];
     expect(computeBugRequesterSummaries(activities)).toEqual([]);
   });
 
-  test('ignores requisito bugs with no requester (reporter not set)', () => {
-    const activities = [activity({ bugs: [reqBug({ requester: null, status: 'Atendida' })] })];
+  test('ignores requisito bugs whose story has no PO (requester not set)', () => {
+    const activities = [activity({ requester: null, bugs: [reqBug({ status: 'Atendida' })] })];
     expect(computeBugRequesterSummaries(activities)).toEqual([]);
   });
 
   test('ignores requisito bugs still open (neither Atendida nor Não atendida)', () => {
-    const activities = [activity({ bugs: [reqBug({ requester: 'Talissa', status: 'Em correção' })] })];
+    const activities = [activity({ requester: 'Talissa', bugs: [reqBug({ status: 'Em correção' })] })];
     expect(computeBugRequesterSummaries(activities)).toEqual([]);
   });
 
   test('sorts by total (atendidos + rejeitados) descending', () => {
     const activities = [
-      activity({
-        bugs: [
-          reqBug({ requester: 'Menos', status: 'Atendida' }),
-          reqBug({ requester: 'Mais', status: 'Atendida' }),
-          reqBug({ requester: 'Mais', status: 'Não atendida' }),
-        ],
-      }),
+      activity({ requester: 'Menos', bugs: [reqBug({ status: 'Atendida' })] }),
+      activity({ key: 'EC-2', requester: 'Mais', bugs: [reqBug({ status: 'Atendida' }), reqBug({ status: 'Não atendida' })] }),
     ];
     expect(computeBugRequesterSummaries(activities).map((s) => s.person)).toEqual(['Mais', 'Menos']);
   });
@@ -696,7 +694,10 @@ describe('computeSprintSummaries', () => {
       sprintName: 'Sprint 1',
       activities: 2,
       totalStoryPoints: 15,
-      bugs: 0,
+      bugsImplementacaoCount: 0,
+      bugsImplementacaoRejeitadosCount: 0,
+      bugsRequisitoCount: 0,
+      bugsRequisitoRejeitadosCount: 0,
       done: 1,
       atRisk: 1,
       hoursPerPf: null,
@@ -706,6 +707,42 @@ describe('computeSprintSummaries', () => {
       bugTestHours: 0,
       accuracyPercent: null,
     });
+  });
+
+  test('separates bugs by artifact (implementação/requisito) and highlights rejected ones within each', () => {
+    const bug = (overrides: Partial<Activity['bugs'][number]> = {}) => ({
+      key: 'B',
+      title: 'x',
+      developer: null,
+      status: 'Atendida',
+      startDate: '2026-09-01',
+      endDate: '2026-09-02',
+      worklogEntries: [],
+      artifact: null as Activity['bugs'][number]['artifact'],
+      labels: [],
+      url: '',
+      ...overrides,
+    });
+    const activities = [
+      activity({
+        key: 'A',
+        sprintName: 'Sprint 1',
+        bugs: [
+          bug({ artifact: 'implementacao', status: 'Atendida' }),
+          bug({ artifact: 'implementacao', status: 'Não atendida' }),
+          bug({ artifact: 'implementacao', status: 'Não atendida' }),
+          bug({ artifact: 'requisito', status: 'Atendida' }),
+          bug({ artifact: 'requisito', status: 'Não atendida' }),
+        ],
+      }),
+    ];
+
+    const sprint1 = computeSprintSummaries(activities, hpf(4), 30).find((s) => s.sprintName === 'Sprint 1');
+
+    expect(sprint1?.bugsImplementacaoCount).toBe(3);
+    expect(sprint1?.bugsImplementacaoRejeitadosCount).toBe(2);
+    expect(sprint1?.bugsRequisitoCount).toBe(2);
+    expect(sprint1?.bugsRequisitoRejeitadosCount).toBe(1);
   });
 
   test('counts a testDone (Aguardando liberação) activity as done', () => {
@@ -814,7 +851,7 @@ describe('computeStatusSummaries', () => {
   });
 
   function openBug(overrides: Partial<Activity['bugs'][number]> = {}) {
-    return { key: 'B-1', title: 'Bug', developer: null, status: 'Em correção', startDate: '2026-09-01', endDate: '2026-09-02', worklogEntries: [], artifact: null, labels: [], url: '', requester: null, ...overrides };
+    return { key: 'B-1', title: 'Bug', developer: null, status: 'Em correção', startDate: '2026-09-01', endDate: '2026-09-02', worklogEntries: [], artifact: null, labels: [], url: '', ...overrides };
   }
 
   test('keeps an in-progress activity under its normal status even with an open bug — matches the timeline badge, which never shows a bug-specific status', () => {
@@ -885,8 +922,9 @@ describe('foldStatusSummariesForChart', () => {
 });
 
 describe('topActivitiesByBugCount', () => {
+  const bug = { key: 'B', title: 'x', developer: null, status: 's', startDate: '2026-09-01', endDate: '2026-09-02', worklogEntries: [], artifact: null, labels: [], url: '' };
+
   test('returns activities sorted by bug count descending, limited to N', () => {
-    const bug = { key: 'B', title: 'x', developer: null, status: 's', startDate: '2026-09-01', endDate: '2026-09-02', worklogEntries: [], artifact: null, labels: [], url: '', requester: null };
     const activities = [
       activity({ key: 'A', title: 'Poucos bugs', bugs: [bug] }),
       activity({ key: 'B', title: 'Muitos bugs', bugs: [bug, bug, bug] }),
@@ -905,11 +943,31 @@ describe('topActivitiesByBugCount', () => {
     const activities = [activity({ key: 'A', bugs: [] })];
     expect(topActivitiesByBugCount(activities, 10)).toHaveLength(0);
   });
+
+  test('breaks the bug count down by artifact (implementação vs requisito)', () => {
+    const activities = [
+      activity({
+        key: 'A',
+        bugs: [
+          { ...bug, artifact: 'implementacao' },
+          { ...bug, artifact: 'implementacao' },
+          { ...bug, artifact: 'requisito' },
+          { ...bug, artifact: null },
+        ],
+      }),
+    ];
+
+    const [top] = topActivitiesByBugCount(activities, 10);
+
+    expect(top.bugCount).toBe(4);
+    expect(top.implementacaoCount).toBe(2);
+    expect(top.requisitoCount).toBe(1);
+  });
 });
 
 describe('computeBugLabelSummaries', () => {
   function bug(labels: string[]) {
-    return { key: 'B', title: 'x', developer: null, status: 's', startDate: '2026-09-01', endDate: '2026-09-02', worklogEntries: [], artifact: null, labels, url: '', requester: null };
+    return { key: 'B', title: 'x', developer: null, status: 's', startDate: '2026-09-01', endDate: '2026-09-02', worklogEntries: [], artifact: null, labels, url: '' };
   }
 
   test('counts one occurrence per classified label across all bugs', () => {
