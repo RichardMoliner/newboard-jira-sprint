@@ -14,6 +14,12 @@ export interface Kpis {
   bugsRequisitoCount: number;
   /** Bugs cujo "Artefato do bug" (Jira) é Solução — gerados na implementação/dev. */
   bugsImplementacaoCount: number;
+  /** Bugs ainda não começados a corrigir — status "Disponível para correção". */
+  bugsEmAnaliseCount: number;
+  /** Bugs já em correção ou além — "Em correção", "Disponível para testes" ou "Em testes" (exclui os já encerrados, Atendida/Não atendida). */
+  bugsEmCorrecaoCount: number;
+  /** Bugs encerrados — status "Atendida" ou "Não atendida". `bugsEmAnaliseCount + bugsEmCorrecaoCount + bugsCorrigidosCount === openBugsCount`. */
+  bugsCorrigidosCount: number;
   /** Atividades que entraram na sprint atual depois que ela já tinha começado (exclui herdadas). */
   addedLateCount: number;
   /** Soma dos Story Points dessas atividades; null vira 0 na soma. */
@@ -31,6 +37,9 @@ export function computeKpis(activities: Activity[], _today: string): Kpis {
   const allBugs = activities.flatMap((a) => a.bugs);
   const bugsRequisitoCount = allBugs.filter((b) => b.artifact === 'requisito').length;
   const bugsImplementacaoCount = allBugs.filter((b) => b.artifact === 'implementacao').length;
+  const bugsEmAnaliseCount = allBugs.filter((b) => classifyBugStatusGroup(b.status) === 'analise').length;
+  const bugsEmCorrecaoCount = allBugs.filter((b) => classifyBugStatusGroup(b.status) === 'correcao').length;
+  const bugsCorrigidosCount = allBugs.filter((b) => classifyBugStatusGroup(b.status) === 'corrigido').length;
   const addedLate = activities.filter((a) => a.addedAfterSprintStart);
 
   return {
@@ -43,6 +52,9 @@ export function computeKpis(activities: Activity[], _today: string): Kpis {
     openBugsCount,
     bugsRequisitoCount,
     bugsImplementacaoCount,
+    bugsEmAnaliseCount,
+    bugsEmCorrecaoCount,
+    bugsCorrigidosCount,
     bugsPerActivity: totalActivities === 0 ? 0 : openBugsCount / totalActivities,
     addedLateCount: addedLate.length,
     addedLateStoryPoints: sum(addedLate.map((a) => a.storyPoints ?? 0)),
@@ -109,6 +121,31 @@ export function computeRealizedProductivity(
     effectiveHoursPerPf: totalStoryPoints > 0 ? totalEstimatedHours / totalStoryPoints : null,
     sampleSize: eligible.length,
   };
+}
+
+export interface BugListItem {
+  key: string;
+  developer: string | null;
+  artifact: 'requisito' | 'implementacao' | null;
+}
+
+export type BugStatusGroupKey = 'analise' | 'correcao' | 'corrigido';
+
+function classifyBugStatusGroup(status: string): BugStatusGroupKey {
+  if (isAttendedBug(status) || isRejectedBug(status)) return 'corrigido';
+  if (normalizeBugStatus(status) === 'disponivel para correcao') return 'analise';
+  return 'correcao';
+}
+
+/** Mesma classificação de `bugsEmAnaliseCount`/`bugsEmCorrecaoCount`/`bugsCorrigidosCount` em
+ * `computeKpis`, mas devolvendo a lista de bugs de cada grupo (chave, responsável e artefato) — usado
+ * pra montar o tooltip dos cards com o detalhe de cada bug. */
+export function computeBugsByStatusGroup(activities: Activity[]): Record<BugStatusGroupKey, BugListItem[]> {
+  const groups: Record<BugStatusGroupKey, BugListItem[]> = { analise: [], correcao: [], corrigido: [] };
+  for (const bug of activities.flatMap((a) => a.bugs)) {
+    groups[classifyBugStatusGroup(bug.status)].push({ key: bug.key, developer: bug.developer, artifact: bug.artifact });
+  }
+  return groups;
 }
 
 export interface BugResolverSummary {
@@ -641,6 +678,35 @@ export function computeStatusCycleTime(activities: Activity[]): StatusCycleTimeS
     const list = daysByStatus.get(status) ?? [];
     return { status, averageDays: list.length > 0 ? sum(list) / list.length : 0 };
   });
+}
+
+export interface FlowMetrics {
+  /** Média, em dias corridos, entre a criação da story (`createdDate`) e sua entrega funcional (`deliveredDate`) — mede a espera inteira, incluindo fila do backlog. */
+  leadTimeAvgDays: number | null;
+  /** Média, em dias corridos, entre o início real do trabalho (`startDate`) e a entrega funcional (`deliveredDate`) — só o tempo de execução, sem a espera em fila. */
+  cycleTimeAvgDays: number | null;
+  /** Atividades concluídas / nº de sprints distintas representadas no recorte atual (todas as atividades recebidas, concluídas ou não — uma sprint sem nenhuma concluída ainda conta no denominador). Null só quando não há nenhuma sprint no recorte (lista vazia). */
+  throughputPerSprint: number | null;
+  sampleSize: number;
+}
+
+/**
+ * Lead time, cycle time e throughput — mesmo critério "funcionalmente concluída" (`isCompleted`)
+ * usado nos demais indicadores de produtividade. Só entram atividades concluídas que já têm
+ * `deliveredDate` preenchida.
+ */
+export function computeFlowMetrics(activities: Activity[]): FlowMetrics {
+  const eligible = activities.filter((a) => isCompleted(a) && a.deliveredDate !== null);
+  const leadTimes = eligible.map((a) => daysBetween(a.createdDate, a.deliveredDate as string));
+  const cycleTimes = eligible.map((a) => daysBetween(a.startDate, a.deliveredDate as string));
+  const sprintCount = new Set(activities.map((a) => a.sprintName)).size;
+
+  return {
+    leadTimeAvgDays: leadTimes.length > 0 ? sum(leadTimes) / leadTimes.length : null,
+    cycleTimeAvgDays: cycleTimes.length > 0 ? sum(cycleTimes) / cycleTimes.length : null,
+    throughputPerSprint: sprintCount > 0 ? eligible.length / sprintCount : null,
+    sampleSize: eligible.length,
+  };
 }
 
 function sum(values: number[]): number {

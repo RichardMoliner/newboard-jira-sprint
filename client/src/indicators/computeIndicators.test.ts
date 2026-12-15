@@ -3,7 +3,9 @@ import {
   computeBugLabelSummaries,
   computeBugRequesterSummaries,
   computeBugResolverSummaries,
+  computeBugsByStatusGroup,
   computeBurndown,
+  computeFlowMetrics,
   computeHoursPerPfByDeveloper,
   computeHoursSummary,
   computeKpis,
@@ -140,10 +142,43 @@ describe('computeKpis', () => {
     expect(kpis.bugsImplementacaoCount).toBe(1);
   });
 
+  test('counts bugs em análise (Disponível para correção) and em correção (Em correção onward), excluding closed bugs', () => {
+    const bug = (status: string) => ({
+      key: 'B1',
+      title: 'x',
+      developer: null,
+      status,
+      startDate: '2026-09-01',
+      endDate: '2026-09-02',
+      worklogEntries: [],
+      artifact: null,
+      labels: [],
+      url: '',
+    });
+    const activities = [
+      activity({ key: 'A', bugs: [bug('Disponível para correção')] }),
+      activity({ key: 'B', bugs: [bug('Em correção')] }),
+      activity({ key: 'C', bugs: [bug('Disponível para testes')] }),
+      activity({ key: 'D', bugs: [bug('Em testes')] }),
+      activity({ key: 'E', bugs: [bug('Atendida')] }),
+      activity({ key: 'F', bugs: [bug('Não atendida')] }),
+    ];
+
+    const kpis = computeKpis(activities, '2026-09-08');
+
+    expect(kpis.bugsEmAnaliseCount).toBe(1);
+    expect(kpis.bugsEmCorrecaoCount).toBe(3);
+    expect(kpis.bugsCorrigidosCount).toBe(2);
+    expect(kpis.bugsEmAnaliseCount + kpis.bugsEmCorrecaoCount + kpis.bugsCorrigidosCount).toBe(kpis.openBugsCount);
+  });
+
   test('returns zeroed KPIs for an empty activity list', () => {
     const kpis = computeKpis([], '2026-09-08');
     expect(kpis.totalActivities).toBe(0);
     expect(kpis.bugsPerActivity).toBe(0);
+    expect(kpis.bugsEmAnaliseCount).toBe(0);
+    expect(kpis.bugsEmCorrecaoCount).toBe(0);
+    expect(kpis.bugsCorrigidosCount).toBe(0);
   });
 
   test('counts activities added after sprint start and sums their story points', () => {
@@ -187,6 +222,51 @@ describe('computeKpis', () => {
     const activities = [activity({ key: 'A', isDone: false, testDone: true, isOverdue: false })];
     const kpis = computeKpis(activities, '2026-09-08');
     expect(kpis.inProgressOnTimeCount).toBe(0);
+  });
+});
+
+describe('computeBugsByStatusGroup', () => {
+  function bug(overrides: Partial<Activity['bugs'][number]> = {}) {
+    return {
+      key: 'B-1',
+      title: 'x',
+      developer: 'Fulano',
+      status: 'Disponível para correção',
+      startDate: '2026-09-01',
+      endDate: '2026-09-02',
+      worklogEntries: [],
+      artifact: 'implementacao' as const,
+      labels: [],
+      url: '',
+      ...overrides,
+    };
+  }
+
+  test('groups bugs into análise, correção and corrigido, keeping developer and artifact', () => {
+    const activities = [
+      activity({ key: 'A', bugs: [bug({ key: 'B1', status: 'Disponível para correção', developer: 'Ana', artifact: 'requisito' })] }),
+      activity({ key: 'B', bugs: [bug({ key: 'B2', status: 'Em correção', developer: 'Bruno' })] }),
+      activity({ key: 'C', bugs: [bug({ key: 'B3', status: 'Em testes', developer: 'Carla' })] }),
+      activity({ key: 'D', bugs: [bug({ key: 'B4', status: 'Atendida', developer: 'Duda' })] }),
+      activity({ key: 'E', bugs: [bug({ key: 'B5', status: 'Não atendida', developer: null, artifact: null })] }),
+    ];
+
+    const groups = computeBugsByStatusGroup(activities);
+
+    expect(groups.analise).toEqual([{ key: 'B1', developer: 'Ana', artifact: 'requisito' }]);
+    expect(groups.correcao).toEqual([
+      { key: 'B2', developer: 'Bruno', artifact: 'implementacao' },
+      { key: 'B3', developer: 'Carla', artifact: 'implementacao' },
+    ]);
+    expect(groups.corrigido).toEqual([
+      { key: 'B4', developer: 'Duda', artifact: 'implementacao' },
+      { key: 'B5', developer: null, artifact: null },
+    ]);
+  });
+
+  test('returns empty groups for no bugs', () => {
+    const groups = computeBugsByStatusGroup([activity({ key: 'A', bugs: [] })]);
+    expect(groups).toEqual({ analise: [], correcao: [], corrigido: [] });
   });
 });
 
@@ -1271,5 +1351,65 @@ describe('computeStatusCycleTime', () => {
     ]);
     expect(result.find((r) => r.status === 'Correção de bugs')?.averageDays).toBe(2);
     expect(result.find((r) => r.status === 'Teste de bugs')?.averageDays).toBe(1);
+  });
+});
+
+describe('computeFlowMetrics', () => {
+  test('returns null lead/cycle time and sample size 0 with no completed activities', () => {
+    const activities = [activity({ key: 'A', isDone: false, testDone: false })];
+    const result = computeFlowMetrics(activities);
+    expect(result.leadTimeAvgDays).toBeNull();
+    expect(result.cycleTimeAvgDays).toBeNull();
+    expect(result.sampleSize).toBe(0);
+  });
+
+  test('computes lead time (createdDate -> deliveredDate) and cycle time (startDate -> deliveredDate) for a single completed activity', () => {
+    const activities = [
+      activity({ key: 'A', isDone: true, createdDate: '2026-09-01', startDate: '2026-09-03', deliveredDate: '2026-09-10' }),
+    ];
+    const result = computeFlowMetrics(activities);
+    expect(result.leadTimeAvgDays).toBe(9);
+    expect(result.cycleTimeAvgDays).toBe(7);
+    expect(result.sampleSize).toBe(1);
+  });
+
+  test('averages lead and cycle time across completed activities, ignoring those not completed', () => {
+    const activities = [
+      activity({ key: 'A', isDone: true, createdDate: '2026-09-01', startDate: '2026-09-01', deliveredDate: '2026-09-05' }), // lead 4, cycle 4
+      activity({ key: 'B', testDone: true, createdDate: '2026-09-01', startDate: '2026-09-03', deliveredDate: '2026-09-09' }), // lead 8, cycle 6
+      activity({ key: 'C', isDone: false, testDone: false, createdDate: '2026-09-01', startDate: '2026-09-01', deliveredDate: null }),
+    ];
+    const result = computeFlowMetrics(activities);
+    expect(result.leadTimeAvgDays).toBe(6); // (4 + 8) / 2
+    expect(result.cycleTimeAvgDays).toBe(5); // (4 + 6) / 2
+    expect(result.sampleSize).toBe(2);
+  });
+
+  test('ignores completed activities without a deliveredDate', () => {
+    const activities = [activity({ key: 'A', isDone: true, deliveredDate: null })];
+    const result = computeFlowMetrics(activities);
+    expect(result.leadTimeAvgDays).toBeNull();
+    expect(result.cycleTimeAvgDays).toBeNull();
+    expect(result.sampleSize).toBe(0);
+  });
+
+  test('computes throughput as completed activities per distinct sprint represented in the scope', () => {
+    const activities = [
+      activity({ key: 'A', sprintName: 'Sprint 1', isDone: true, deliveredDate: '2026-09-05' }),
+      activity({ key: 'B', sprintName: 'Sprint 1', isDone: true, deliveredDate: '2026-09-06' }),
+      activity({ key: 'C', sprintName: 'Sprint 2', isDone: true, deliveredDate: '2026-09-12' }),
+      activity({ key: 'D', sprintName: 'Sprint 2', isDone: false }), // not completed, but Sprint 2 still counts in the denominator
+    ];
+    const result = computeFlowMetrics(activities);
+    expect(result.throughputPerSprint).toBeCloseTo(3 / 2);
+  });
+
+  test('throughput is null with an empty activity list', () => {
+    expect(computeFlowMetrics([]).throughputPerSprint).toBeNull();
+  });
+
+  test('throughput is 0 when there are activities in scope but none completed', () => {
+    const activities = [activity({ key: 'A', sprintName: 'Sprint 1', isDone: false, testDone: false })];
+    expect(computeFlowMetrics(activities).throughputPerSprint).toBe(0);
   });
 });

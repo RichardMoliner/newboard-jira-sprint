@@ -4,7 +4,9 @@ import {
   computeBugLabelSummaries,
   computeBugRequesterSummaries,
   computeBugResolverSummaries,
+  computeBugsByStatusGroup,
   computeBurndown,
+  computeFlowMetrics,
   computeHoursPerPfByDeveloper,
   computeHoursSummary,
   computeKpis,
@@ -14,6 +16,7 @@ import {
   computeStatusCycleTime,
   computeRealizedProductivity,
   topActivitiesByBugCount,
+  type BugListItem,
   type PersonSummary,
 } from '../indicators/computeIndicators.js';
 import { groupSprintsByType, type SprintGroupType } from '../sprintGrouping.js';
@@ -97,11 +100,13 @@ export default function IndicatorsView({
   // Só para os dois campos que precisam sempre refletir TODAS as atividades (ver comentário acima).
   const kpisFull = useMemo(() => computeKpis(filtered, today), [filtered, today]);
   const kpis = useMemo(() => computeKpis(indicatorActivities, today), [indicatorActivities, today]);
+  const bugsByStatusGroup = useMemo(() => computeBugsByStatusGroup(indicatorActivities), [indicatorActivities]);
 
   const realizedProductivity = useMemo(
     () => computeRealizedProductivity(indicatorActivities, hoursPerPfBySprintId, assumedTestSharePercent),
     [indicatorActivities, hoursPerPfBySprintId, assumedTestSharePercent],
   );
+  const flowMetrics = useMemo(() => computeFlowMetrics(indicatorActivities), [indicatorActivities]);
   const people = useMemo(() => computePersonSummaries(indicatorActivities), [indicatorActivities]);
   const hoursPerPfByDeveloper = useMemo(
     () => computeHoursPerPfByDeveloper(indicatorActivities, 100 - assumedTestSharePercent),
@@ -276,11 +281,35 @@ export default function IndicatorsView({
       </div>
       </Section>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'stretch' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 480px) 1fr', gap: 24, alignItems: 'stretch' }}>
       <Section title="Bugs">
-      <div style={KPI_GRID_STYLE}>
+      <div style={BUGS_GRID_STYLE}>
         <Kpi label="Bugs abertos" value={kpis.openBugsCount} />
         <Kpi label="Bugs por atividade" value={kpis.bugsPerActivity.toFixed(1)} />
+        <Kpi
+          label="Bugs em análise"
+          value={kpis.bugsEmAnaliseCount}
+          suffix={`/${kpis.openBugsCount}`}
+          title={bugGroupTooltip('Bugs ainda não começados a corrigir — status "Disponível para correção".', bugsByStatusGroup.analise)}
+        />
+        <Kpi
+          label="Bugs em correção"
+          value={kpis.bugsEmCorrecaoCount}
+          suffix={`/${kpis.openBugsCount}`}
+          title={bugGroupTooltip(
+            'Bugs já em correção ou além — "Em correção", "Disponível para testes" ou "Em testes" (exclui os já encerrados).',
+            bugsByStatusGroup.correcao,
+          )}
+        />
+        <Kpi
+          label="Bugs corrigidos"
+          value={kpis.bugsCorrigidosCount}
+          suffix={`/${kpis.openBugsCount}`}
+          title={bugGroupTooltip(
+            'Bugs encerrados — status "Atendida" ou "Não atendida". Soma de análise + correção + corrigidos = Bugs abertos.',
+            bugsByStatusGroup.corrigido,
+          )}
+        />
         <Kpi
           label="Bugs de requisito"
           value={kpis.bugsRequisitoCount}
@@ -288,7 +317,7 @@ export default function IndicatorsView({
           title='Bugs cujo "Artefato do bug" no Jira é Requisito — gerados no requisito/produto, não na implementação.'
         />
         <Kpi
-          label="Bugs de implementação"
+          label="Bugs de imp."
           value={kpis.bugsImplementacaoCount}
           suffix={`/${kpis.openBugsCount}`}
           title='Bugs cujo "Artefato do bug" no Jira é Solução — gerados na implementação/dev.'
@@ -297,7 +326,7 @@ export default function IndicatorsView({
       </Section>
 
       <Section title="Produtividade e assertividade">
-      <div style={KPI_GRID_STYLE}>
+      <div style={KPI_GRID_STYLE_COMPACT}>
         <Kpi
           label="Horas / PF (geral)"
           value={realizedProductivity.hoursPerPf !== null ? realizedProductivity.hoursPerPf.toFixed(2) : '—'}
@@ -389,6 +418,24 @@ export default function IndicatorsView({
                   : 'var(--status-critical)'
           }
           title="Quanto do tempo total (Implementação + Teste apontados) foi de fato Teste, nas tarefas concluídas — bugs ficam de fora dessa conta. Compara com o percentual assumido hoje (fixo) ao projetar a janela prevista de Teste, pra ver se essa suposição bate com a realidade. Atualiza sozinho conforme mais tarefas são concluídas."
+        />
+        <Kpi
+          label="Lead time"
+          value={flowMetrics.leadTimeAvgDays !== null ? flowMetrics.leadTimeAvgDays.toFixed(1) : '—'}
+          suffix={flowMetrics.sampleSize > 0 ? `dias · ${flowMetrics.sampleSize} concluída${flowMetrics.sampleSize > 1 ? 's' : ''}` : 'sem concluídas'}
+          title="Média de dias corridos entre a criação da story e sua entrega funcional (concluída ou Aguardando liberação) — mede a espera inteira, incluindo o tempo em fila antes de começar."
+        />
+        <Kpi
+          label="Cycle time"
+          value={flowMetrics.cycleTimeAvgDays !== null ? flowMetrics.cycleTimeAvgDays.toFixed(1) : '—'}
+          suffix={flowMetrics.sampleSize > 0 ? `dias · ${flowMetrics.sampleSize} concluída${flowMetrics.sampleSize > 1 ? 's' : ''}` : 'sem concluídas'}
+          title="Média de dias corridos entre o início real do trabalho (primeiro apontamento) e a entrega funcional — só o tempo de execução, sem a espera em fila."
+        />
+        <Kpi
+          label="Throughput"
+          value={flowMetrics.throughputPerSprint !== null ? flowMetrics.throughputPerSprint.toFixed(1) : '—'}
+          suffix="itens/sprint"
+          title="Atividades concluídas dividido pelo número de sprints no recorte atual — quantos itens, em média, a equipe entrega por sprint."
         />
       </div>
       </Section>
@@ -649,6 +696,29 @@ function estimadoSuffix(effectiveHoursPerPf: number | null): string {
 }
 
 const KPI_GRID_STYLE: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 };
+/** Grade mais estreita usada em "Produtividade e assertividade" — com 9 cards e uma coluna mais
+ * apertada (compartilhada com "Bugs"), precisa de cards menores do que o padrão pra caber numa
+ * linha só, mesmo que o rótulo de algum card quebre em duas linhas. */
+const KPI_GRID_STYLE_COMPACT: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(95px, 1fr))', gap: 10 };
+/** Grade de "Bugs": sempre as mesmas 4 colunas (nunca quebra linha), independente da largura
+ * disponível — a seção é estreita de propósito (ver `KPI_GRID_STYLE_COMPACT`), então os cards
+ * encolhem e os rótulos quebram em vez de a grade reduzir o número de colunas. */
+const BUGS_GRID_STYLE: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(100px, 1fr))', gap: 10 };
+
+function artifactLabel(artifact: BugListItem['artifact']): string {
+  if (artifact === 'requisito') return 'Requisito';
+  if (artifact === 'implementacao') return 'Implementação';
+  return 'Sem artefato';
+}
+
+/** Monta o tooltip de um card de bugs por status: a descrição seguida da lista de bugs do grupo
+ * (chave, responsável e artefato), uma linha por bug — mesmo padrão de `worklogTooltip` em
+ * TimelineView.tsx (tooltip nativo multilinha via `\n`). */
+function bugGroupTooltip(description: string, bugs: BugListItem[]): string {
+  if (bugs.length === 0) return description;
+  const lines = bugs.map((b) => `${b.key} — ${b.developer ?? 'sem responsável'} (${artifactLabel(b.artifact)})`);
+  return `${description}\n\n${lines.join('\n')}`;
+}
 
 function Kpi({
   label,
@@ -675,11 +745,14 @@ function Kpi({
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        justifyContent: 'center',
+        // "space-between" (não "center"): ancora o rótulo no topo e o valor embaixo, pra manter os
+        // valores alinhados na mesma linha de base entre cards vizinhos mesmo quando um rótulo
+        // quebra em mais linhas que o outro (ex.: cards estreitos da seção "Bugs").
+        justifyContent: 'space-between',
         cursor: title ? 'help' : undefined,
       }}
     >
-      <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 6 }}>
+      <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.3 }}>
         {label}
       </div>
       <div className="tabular-nums" style={{ fontSize: 22, fontWeight: 700, color: accent ?? 'var(--text-primary)' }}>
@@ -692,7 +765,15 @@ function Kpi({
 
 function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <div>
+    <div
+      style={{
+        border: '1px solid var(--gridline)',
+        borderRadius: 12,
+        padding: '16px 18px',
+        height: '100%',
+        boxSizing: 'border-box',
+      }}
+    >
       <h3 style={{ fontSize: 14, fontWeight: 700, margin: subtitle ? '0 0 2px' : '0 0 10px' }}>{title}</h3>
       {subtitle && <p style={{ fontSize: 10.5, color: 'var(--text-muted)', margin: '0 0 10px' }}>{subtitle}</p>}
       {children}
