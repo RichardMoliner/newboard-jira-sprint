@@ -9,11 +9,17 @@ export interface Kpis {
   carriedCount: number;
   inProgressOnTimeCount: number;
   openBugsCount: number;
+  /** Dentre todos os bugs (qualquer artefato), os com status "Não atendida" (rejeitados). */
+  bugsRejeitadosCount: number;
   bugsPerActivity: number;
   /** Bugs cujo "Artefato do bug" (Jira) é Requisito — gerados no requisito/produto. */
   bugsRequisitoCount: number;
   /** Bugs cujo "Artefato do bug" (Jira) é Solução — gerados na implementação/dev. */
   bugsImplementacaoCount: number;
+  /** Dentre os de requisito, os com status "Não atendida" (rejeitados). */
+  bugsRequisitoRejeitadosCount: number;
+  /** Dentre os de implementação, os com status "Não atendida" (rejeitados). */
+  bugsImplementacaoRejeitadosCount: number;
   /** Bugs ainda não começados a corrigir — status "Disponível para correção". */
   bugsEmAnaliseCount: number;
   /** Bugs já em correção ou além — "Em correção", "Disponível para testes" ou "Em testes" (exclui os já encerrados, Atendida/Não atendida). */
@@ -35,8 +41,11 @@ export function computeKpis(activities: Activity[], _today: string): Kpis {
   const inProgressOnTimeCount = count(activities, (a) => !isCompleted(a) && !a.isOverdue);
   const openBugsCount = sum(activities.map((a) => a.bugs.length));
   const allBugs = activities.flatMap((a) => a.bugs);
+  const bugsRejeitadosCount = allBugs.filter((b) => isRejectedBug(b.status)).length;
   const bugsRequisitoCount = allBugs.filter((b) => b.artifact === 'requisito').length;
   const bugsImplementacaoCount = allBugs.filter((b) => b.artifact === 'implementacao').length;
+  const bugsRequisitoRejeitadosCount = allBugs.filter((b) => b.artifact === 'requisito' && isRejectedBug(b.status)).length;
+  const bugsImplementacaoRejeitadosCount = allBugs.filter((b) => b.artifact === 'implementacao' && isRejectedBug(b.status)).length;
   const bugsEmAnaliseCount = allBugs.filter((b) => classifyBugStatusGroup(b.status) === 'analise').length;
   const bugsEmCorrecaoCount = allBugs.filter((b) => classifyBugStatusGroup(b.status) === 'correcao').length;
   const bugsCorrigidosCount = allBugs.filter((b) => classifyBugStatusGroup(b.status) === 'corrigido').length;
@@ -50,8 +59,11 @@ export function computeKpis(activities: Activity[], _today: string): Kpis {
     carriedCount,
     inProgressOnTimeCount,
     openBugsCount,
+    bugsRejeitadosCount,
     bugsRequisitoCount,
     bugsImplementacaoCount,
+    bugsRequisitoRejeitadosCount,
+    bugsImplementacaoRejeitadosCount,
     bugsEmAnaliseCount,
     bugsEmCorrecaoCount,
     bugsCorrigidosCount,
@@ -125,6 +137,8 @@ export function computeRealizedProductivity(
 
 export interface BugListItem {
   key: string;
+  status: string;
+  title: string;
   developer: string | null;
   artifact: 'requisito' | 'implementacao' | null;
 }
@@ -139,11 +153,21 @@ function classifyBugStatusGroup(status: string): BugStatusGroupKey {
 
 /** Mesma classificação de `bugsEmAnaliseCount`/`bugsEmCorrecaoCount`/`bugsCorrigidosCount` em
  * `computeKpis`, mas devolvendo a lista de bugs de cada grupo (chave, responsável e artefato) — usado
- * pra montar o tooltip dos cards com o detalhe de cada bug. */
+ * pra montar o tooltip dos cards com o detalhe de cada bug. Cada grupo vem ordenado por status,
+ * ascendente. */
 export function computeBugsByStatusGroup(activities: Activity[]): Record<BugStatusGroupKey, BugListItem[]> {
   const groups: Record<BugStatusGroupKey, BugListItem[]> = { analise: [], correcao: [], corrigido: [] };
   for (const bug of activities.flatMap((a) => a.bugs)) {
-    groups[classifyBugStatusGroup(bug.status)].push({ key: bug.key, developer: bug.developer, artifact: bug.artifact });
+    groups[classifyBugStatusGroup(bug.status)].push({
+      key: bug.key,
+      status: bug.status,
+      title: bug.title,
+      developer: bug.developer,
+      artifact: bug.artifact,
+    });
+  }
+  for (const group of Object.values(groups)) {
+    group.sort((a, b) => a.status.localeCompare(b.status, 'pt-BR'));
   }
   return groups;
 }

@@ -284,7 +284,11 @@ export default function IndicatorsView({
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 480px) 1fr', gap: 24, alignItems: 'stretch' }}>
       <Section title="Bugs">
       <div style={BUGS_GRID_STYLE}>
-        <Kpi label="Bugs abertos" value={kpis.openBugsCount} />
+        <Kpi
+          label="Bugs abertos"
+          value={kpis.openBugsCount}
+          footer={<RejectedBugsFooter rejected={kpis.bugsRejeitadosCount} />}
+        />
         <Kpi label="Bugs por atividade" value={kpis.bugsPerActivity.toFixed(1)} />
         <Kpi
           label="Bugs em análise"
@@ -315,12 +319,14 @@ export default function IndicatorsView({
           value={kpis.bugsRequisitoCount}
           suffix={`/${kpis.openBugsCount}`}
           title='Bugs cujo "Artefato do bug" no Jira é Requisito — gerados no requisito/produto, não na implementação.'
+          footer={<RejectedBugsFooter rejected={kpis.bugsRequisitoRejeitadosCount} />}
         />
         <Kpi
           label="Bugs de imp."
           value={kpis.bugsImplementacaoCount}
           suffix={`/${kpis.openBugsCount}`}
           title='Bugs cujo "Artefato do bug" no Jira é Solução — gerados na implementação/dev.'
+          footer={<RejectedBugsFooter rejected={kpis.bugsImplementacaoRejeitadosCount} />}
         />
       </div>
       </Section>
@@ -659,6 +665,16 @@ export default function IndicatorsView({
 
 /** Total de bugs de uma categoria (Implementação/Requisito), destacando em vermelho quantos desse
  * total foram rejeitados ("Não atendida") — usado na tabela "Indicadores por sprint". */
+/** Rodapé dos cards "Bugs de requisito"/"Bugs de imp." — separado por um <hr> dentro do card, mostra
+ * quantos desses bugs foram rejeitados (status "Não atendida"). */
+function RejectedBugsFooter({ rejected }: { rejected: number }) {
+  return (
+    <div style={{ fontSize: 11, color: rejected > 0 ? 'var(--status-critical)' : 'var(--text-muted)' }}>
+      {rejected} rejeitado{rejected === 1 ? '' : 's'}
+    </div>
+  );
+}
+
 function BugCountWithRejected({ count, rejected }: { count: number; rejected: number }) {
   return (
     <span>
@@ -716,7 +732,7 @@ function artifactLabel(artifact: BugListItem['artifact']): string {
  * TimelineView.tsx (tooltip nativo multilinha via `\n`). */
 function bugGroupTooltip(description: string, bugs: BugListItem[]): string {
   if (bugs.length === 0) return description;
-  const lines = bugs.map((b) => `${b.key} — ${b.developer ?? 'sem responsável'} (${artifactLabel(b.artifact)})`);
+  const lines = bugs.map((b) => `${b.key} — ${b.status} — ${b.title} — ${b.developer ?? 'sem responsável'} (${artifactLabel(b.artifact)})`);
   return `${description}\n\n${lines.join('\n')}`;
 }
 
@@ -726,12 +742,15 @@ function Kpi({
   suffix,
   accent,
   title,
+  footer,
 }: {
   label: string;
   value: number | string;
   suffix?: string;
   accent?: string;
   title?: string;
+  /** Conteúdo extra exibido no rodapé do card, separado por um <hr> — ex.: detalhamento de rejeitados. */
+  footer?: React.ReactNode;
 }) {
   return (
     <div
@@ -741,7 +760,7 @@ function Kpi({
         border: '1px solid var(--gridline)',
         borderRadius: 10,
         padding: '12px 14px',
-        height: 92,
+        minHeight: 92,
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
@@ -759,6 +778,12 @@ function Kpi({
         {value}
         {suffix && <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary)', marginLeft: 2 }}>{suffix}</span>}
       </div>
+      {footer && (
+        <>
+          <hr style={{ width: '100%', border: 'none', borderTop: '1px solid var(--gridline)', margin: '6px 0' }} />
+          {footer}
+        </>
+      )}
     </div>
   );
 }

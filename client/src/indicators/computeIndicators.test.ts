@@ -142,6 +142,32 @@ describe('computeKpis', () => {
     expect(kpis.bugsImplementacaoCount).toBe(1);
   });
 
+  test('counts rejected bugs (Não atendida) by artifact', () => {
+    const bug = (artifact: Activity['bugs'][number]['artifact'], status: string) => ({
+      key: 'B1',
+      title: 'x',
+      developer: null,
+      status,
+      startDate: '2026-09-01',
+      endDate: '2026-09-02',
+      worklogEntries: [],
+      artifact,
+      labels: [],
+      url: '',
+    });
+    const activities = [
+      activity({ key: 'A', bugs: [bug('requisito', 'Não atendida'), bug('requisito', 'Atendida')] }),
+      activity({ key: 'B', bugs: [bug('implementacao', 'Não atendida')] }),
+      activity({ key: 'C', bugs: [bug('implementacao', 'Em correção')] }),
+    ];
+
+    const kpis = computeKpis(activities, '2026-09-08');
+
+    expect(kpis.bugsRequisitoRejeitadosCount).toBe(1);
+    expect(kpis.bugsImplementacaoRejeitadosCount).toBe(1);
+    expect(kpis.bugsRejeitadosCount).toBe(2);
+  });
+
   test('counts bugs em análise (Disponível para correção) and em correção (Em correção onward), excluding closed bugs', () => {
     const bug = (status: string) => ({
       key: 'B1',
@@ -242,26 +268,46 @@ describe('computeBugsByStatusGroup', () => {
     };
   }
 
-  test('groups bugs into análise, correção and corrigido, keeping developer and artifact', () => {
+  test('groups bugs into análise, correção and corrigido, keeping title, developer and artifact', () => {
     const activities = [
-      activity({ key: 'A', bugs: [bug({ key: 'B1', status: 'Disponível para correção', developer: 'Ana', artifact: 'requisito' })] }),
-      activity({ key: 'B', bugs: [bug({ key: 'B2', status: 'Em correção', developer: 'Bruno' })] }),
-      activity({ key: 'C', bugs: [bug({ key: 'B3', status: 'Em testes', developer: 'Carla' })] }),
-      activity({ key: 'D', bugs: [bug({ key: 'B4', status: 'Atendida', developer: 'Duda' })] }),
-      activity({ key: 'E', bugs: [bug({ key: 'B5', status: 'Não atendida', developer: null, artifact: null })] }),
+      activity({
+        key: 'A',
+        bugs: [bug({ key: 'B1', title: 'Erro no cálculo', status: 'Disponível para correção', developer: 'Ana', artifact: 'requisito' })],
+      }),
+      activity({ key: 'B', bugs: [bug({ key: 'B2', title: 'Tela não carrega', status: 'Em correção', developer: 'Bruno' })] }),
+      activity({ key: 'C', bugs: [bug({ key: 'B3', title: 'Filtro quebrado', status: 'Em testes', developer: 'Carla' })] }),
+      activity({ key: 'D', bugs: [bug({ key: 'B4', title: 'Exportação falha', status: 'Atendida', developer: 'Duda' })] }),
+      activity({ key: 'E', bugs: [bug({ key: 'B5', title: 'Layout quebrado', status: 'Não atendida', developer: null, artifact: null })] }),
     ];
 
     const groups = computeBugsByStatusGroup(activities);
 
-    expect(groups.analise).toEqual([{ key: 'B1', developer: 'Ana', artifact: 'requisito' }]);
+    expect(groups.analise).toEqual([
+      { key: 'B1', status: 'Disponível para correção', title: 'Erro no cálculo', developer: 'Ana', artifact: 'requisito' },
+    ]);
     expect(groups.correcao).toEqual([
-      { key: 'B2', developer: 'Bruno', artifact: 'implementacao' },
-      { key: 'B3', developer: 'Carla', artifact: 'implementacao' },
+      { key: 'B2', status: 'Em correção', title: 'Tela não carrega', developer: 'Bruno', artifact: 'implementacao' },
+      { key: 'B3', status: 'Em testes', title: 'Filtro quebrado', developer: 'Carla', artifact: 'implementacao' },
     ]);
     expect(groups.corrigido).toEqual([
-      { key: 'B4', developer: 'Duda', artifact: 'implementacao' },
-      { key: 'B5', developer: null, artifact: null },
+      { key: 'B4', status: 'Atendida', title: 'Exportação falha', developer: 'Duda', artifact: 'implementacao' },
+      { key: 'B5', status: 'Não atendida', title: 'Layout quebrado', developer: null, artifact: null },
     ]);
+  });
+
+  test('sorts each group by status, ascending', () => {
+    const activities = [
+      activity({ key: 'A', bugs: [bug({ key: 'B1', status: 'Em testes', developer: 'Ana' })] }),
+      activity({ key: 'B', bugs: [bug({ key: 'B2', status: 'Em correção', developer: 'Bruno' })] }),
+      activity({ key: 'C', bugs: [bug({ key: 'B3', status: 'Disponível para testes', developer: 'Carla' })] }),
+      activity({ key: 'D', bugs: [bug({ key: 'B4', status: 'Não atendida', developer: 'Duda' })] }),
+      activity({ key: 'E', bugs: [bug({ key: 'B5', status: 'Atendida', developer: 'Elisa' })] }),
+    ];
+
+    const groups = computeBugsByStatusGroup(activities);
+
+    expect(groups.correcao.map((b) => b.key)).toEqual(['B3', 'B2', 'B1']);
+    expect(groups.corrigido.map((b) => b.key)).toEqual(['B5', 'B4']);
   });
 
   test('returns empty groups for no bugs', () => {
